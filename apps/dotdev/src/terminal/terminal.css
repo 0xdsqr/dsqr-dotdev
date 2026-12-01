@@ -1,0 +1,514 @@
+/*
+ * The terminal: a shell drawn as a glowing night screen. It fills whatever box holds it and
+ * knows nothing about the room; the room sizes that box, frames it and projects it onto the
+ * monitor. Colors are the room's `--room-*` tokens (server-room.css), the one DOM source.
+ */
+@layer app {
+  .terminal {
+    --term-ink: var(--room-ink);
+    --term-dim: var(--room-dim);
+    --term-ps1: var(--room-ps1);
+    --term-dir: var(--room-focus);
+
+    container-type: inline-size;
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: radial-gradient(95% 95% at 50% 42%, #1b1036 0%, #0d0819 70%, #090512 100%);
+    color: var(--term-ink);
+    font-family: var(--font-mono);
+    font-weight: 450;
+    text-shadow: 0 0 0.55em rgb(167 139 250 / 0.2);
+
+    /* Scanlines and a soft vignette, over everything and in the way of nothing. */
+    &::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      background:
+        repeating-linear-gradient(to bottom, rgb(0 0 0 / 0.05) 0 1px, transparent 1px 3px),
+        radial-gradient(120% 110% at 50% 45%, transparent 60%, rgb(0 0 0 / 0.38) 100%);
+    }
+  }
+
+  .term-bar,
+  .term-scroll {
+    font-size: clamp(0.8125rem, 2.1cqi, 1rem);
+    line-height: 1.55;
+  }
+
+  .term-bar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 1ch;
+    padding: 0.55em 1.2em 0.45em;
+    border-bottom: 1px solid rgb(147 132 207 / 0.3);
+    color: var(--term-dim);
+    font-size: clamp(0.64rem, 1.85cqi, 0.86rem);
+    white-space: nowrap;
+  }
+
+  .term-title {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  /* The way back to the room, in the title bar where a window's close button would be. */
+  .term-leave {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.7ch;
+    min-height: 1.5rem;
+    margin: -0.2em -0.4em;
+    padding: 0.1em 0.5em;
+    border: 0;
+    border-radius: 3px;
+    background: none;
+    color: var(--term-dim);
+    font: inherit;
+    text-shadow: inherit;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+    transition:
+      color var(--motion-fast) var(--ease-color),
+      background-color var(--motion-fast) var(--ease-color);
+
+    &:focus-visible {
+      outline: 2px solid var(--room-focus);
+      outline-offset: 1px;
+    }
+
+    @media (hover: hover) {
+      &:hover {
+        background-color: var(--room-select);
+        color: var(--term-ink);
+      }
+    }
+
+    @media (any-pointer: coarse) {
+      min-height: var(--target);
+    }
+  }
+
+  .term-leave-key {
+    padding: 0 0.45ch;
+    border: 1px solid rgb(147 132 207 / 0.5);
+    border-radius: 3px;
+    font: inherit;
+
+    @media (any-pointer: coarse) {
+      display: none;
+    }
+  }
+
+  .term-status {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.6ch;
+    color: var(--room-led);
+  }
+
+  .term-led {
+    width: 0.5em;
+    height: 0.5em;
+    border-radius: 50%;
+    background-color: var(--room-led);
+    box-shadow: 0 0 0.6em var(--room-led);
+    animation: term-led 2.4s ease-in-out infinite;
+  }
+
+  @keyframes term-led {
+    50% {
+      opacity: 0.35;
+    }
+  }
+
+  .term-scroll {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 0.7em 1.2em 1.1em;
+    scrollbar-width: thin;
+    scrollbar-color: var(--room-bezel) transparent;
+  }
+
+  .term-log {
+    display: grid;
+    gap: 0.15em;
+  }
+
+  .term-line {
+    margin: 0;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+
+  .term-echo {
+    margin-top: 0.55em;
+
+    &:first-child {
+      margin-top: 0;
+    }
+  }
+
+  .term-ps1 {
+    color: var(--term-ps1);
+    white-space: nowrap;
+  }
+
+  .tone-dim {
+    color: var(--term-dim);
+  }
+
+  .tone-strong {
+    font-weight: 650;
+  }
+
+  .tone-accent {
+    color: var(--term-dir);
+  }
+
+  .tone-teal {
+    color: var(--hue-teal);
+  }
+
+  .tone-orange,
+  .tone-error {
+    color: var(--hue-orange);
+  }
+
+  .tone-emerald,
+  .tone-ok {
+    color: var(--hue-emerald);
+  }
+
+  .tone-indigo {
+    color: var(--hue-indigo);
+  }
+
+  /* Anything clickable reads as text first: a name in a listing, a command in help. */
+  .term-run,
+  .term-item,
+  .term-ext {
+    margin: 0 -0.3ch;
+    padding: 0 0.3ch;
+    border: 0;
+    border-radius: 2px;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-shadow: inherit;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+    transition: background-color var(--motion-fast) var(--ease-color);
+
+    &:focus-visible {
+      outline: 2px solid var(--room-focus);
+      outline-offset: 1px;
+      background-color: var(--room-select);
+    }
+
+    @media (hover: hover) {
+      &:hover {
+        background-color: var(--room-select);
+      }
+    }
+  }
+
+  .term-run {
+    color: var(--term-dir);
+    text-decoration: underline dotted rgb(196 181 253 / 0.5);
+    text-underline-offset: 0.2em;
+  }
+
+  .term-ls {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 3ch;
+    padding: 0;
+    list-style: none;
+  }
+
+  .term-item {
+    display: inline-block;
+    min-height: 24px;
+    text-decoration: none;
+
+    @media (any-pointer: coarse) {
+      min-height: var(--target);
+      line-height: var(--target);
+    }
+  }
+
+  .term-dir {
+    color: var(--term-dir);
+    font-weight: 650;
+  }
+
+  .term-exec {
+    color: var(--hue-teal);
+  }
+
+  .term-help {
+    display: grid;
+    grid-template-columns: max-content 1fr;
+    gap: 0 3ch;
+
+    & dt {
+      justify-self: start;
+    }
+
+    & dd {
+      margin: 0;
+      color: var(--term-dim);
+    }
+  }
+
+  .term-links {
+    display: grid;
+    padding: 0;
+    list-style: none;
+
+    & li {
+      display: grid;
+      grid-template-columns: 10ch auto;
+      justify-content: start;
+    }
+  }
+
+  .term-ext {
+    text-decoration: underline dotted rgb(228 220 255 / 0.45);
+    text-underline-offset: 0.2em;
+  }
+
+  /* `cat portrait.png`: the photo through the screen, tinted violet. */
+  .term-portrait {
+    position: relative;
+    justify-self: start;
+    margin: 0.4em 0 0.3em;
+    line-height: 0;
+
+    & img {
+      display: block;
+      width: clamp(5.5rem, 16cqi, 8rem);
+      height: auto;
+      filter: grayscale(1) contrast(1.15) brightness(0.92);
+    }
+
+    &::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(160deg, #8b5cf6, #3b2f6b);
+      mix-blend-mode: color;
+    }
+  }
+
+  .term-fetch {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: start;
+    gap: 0.6em 3ch;
+
+    & dl {
+      display: grid;
+      grid-template-columns: max-content 1fr;
+      gap: 0 2ch;
+      margin: 0;
+    }
+
+    & dt {
+      color: var(--term-dir);
+    }
+
+    & dd {
+      margin: 0;
+    }
+  }
+
+  .term-fetch-title,
+  .term-fetch-rule {
+    grid-column: 1 / -1;
+  }
+
+  .term-art {
+    margin: 0;
+    color: var(--term-ps1);
+    font: inherit;
+    line-height: 1.25;
+  }
+
+  /* `subscribe`: a small boxed form in the transcript, drawn like a TUI dialog. */
+  .term-form {
+    display: grid;
+    gap: 0.25em;
+    margin-block: 0.3em;
+    max-width: 60ch;
+  }
+
+  .term-form-title {
+    margin: 0;
+    color: var(--term-dir);
+  }
+
+  .term-form-row {
+    display: flex;
+    align-items: baseline;
+    gap: 1ch;
+    padding-inline-start: 2ch;
+    border-inline-start: 1px solid rgb(196 181 253 / 0.45);
+  }
+
+  .term-form-label {
+    color: var(--term-dim);
+    white-space: nowrap;
+  }
+
+  .term-field {
+    flex: 1;
+    min-width: 0;
+    padding: 0 0 0.1em;
+    border: 0;
+    border-bottom: 1px dashed rgb(196 181 253 / 0.6);
+    outline: none;
+    background: transparent;
+    color: var(--term-ink);
+    font: inherit;
+    text-shadow: inherit;
+    caret-color: var(--term-dir);
+    caret-shape: block;
+    transition: border-color var(--motion-fast) var(--ease-color);
+
+    &::placeholder {
+      color: var(--term-dim);
+    }
+
+    &:focus {
+      border-bottom-style: solid;
+      border-bottom-color: var(--term-dir);
+    }
+
+    &[aria-invalid='true'] {
+      border-bottom-color: var(--hue-orange);
+    }
+
+    @media (pointer: coarse) {
+      font-size: max(16px, 1em);
+    }
+  }
+
+  /* A bracketed key, the way TUIs draw buttons: [ subscribe ↵ ]. */
+  .term-button {
+    padding: 0 0.6ch;
+    border: 0;
+    border-radius: 2px;
+    background: rgb(139 92 246 / 0.22);
+    color: var(--term-dir);
+    font: inherit;
+    font-weight: 600;
+    text-shadow: inherit;
+    white-space: nowrap;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+    transition: background-color var(--motion-fast) var(--ease-color);
+
+    /* Decoration only: the alt text after the slash keeps the brackets out of its name. */
+    &::before {
+      content: '[ ' / '';
+      color: var(--term-dim);
+    }
+
+    &::after {
+      content: ' ]' / '';
+      color: var(--term-dim);
+    }
+
+    &:focus-visible {
+      outline: 1px solid var(--room-focus);
+      outline-offset: 1px;
+    }
+
+    &[aria-disabled='true'] {
+      cursor: progress;
+      opacity: 0.7;
+    }
+
+    @media (hover: hover) {
+      &:hover:not([aria-disabled='true']) {
+        background: rgb(139 92 246 / 0.4);
+      }
+    }
+
+    @media (any-pointer: coarse) {
+      min-height: 2.25rem;
+    }
+  }
+
+  .term-form-note {
+    margin: 0;
+  }
+
+  .term-prompt {
+    display: flex;
+    align-items: baseline;
+    gap: 1ch;
+    margin-top: 0.55em;
+    margin-inline-start: -0.6em;
+    padding-inline-start: calc(0.6em - 2px);
+    border-inline-start: 2px solid transparent;
+    transition: border-color var(--motion-fast) var(--ease-color);
+
+    /* The caret alone is a faint cue: a lavender bar marks the focused prompt too. */
+    &:focus-within {
+      border-inline-start-color: var(--term-dir);
+    }
+  }
+
+  /* Narrow screens drop user@host from prompts; the title bar still says where you are. */
+  @container (width < 34rem) {
+    .term-user {
+      display: none;
+    }
+  }
+
+  .term-input {
+    flex: 1;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    outline: none;
+    background: transparent;
+    color: var(--term-ink);
+    font: inherit;
+    text-shadow: inherit;
+    caret-color: var(--term-dir);
+    caret-shape: block;
+
+    &::placeholder {
+      color: var(--term-dim);
+    }
+
+    /* Below 16px, iOS zooms the page into a focused field. */
+    @media (pointer: coarse) {
+      font-size: max(16px, 1em);
+    }
+  }
+
+  /* The caret alone is a faint focus cue; the prompt lights up as well. */
+  .term-prompt:focus-within .term-ps1 {
+    color: var(--term-dir);
+    text-shadow: 0 0 0.7em rgb(196 181 253 / 0.7);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .term-led {
+      animation: none;
+    }
+  }
+}

@@ -6,7 +6,7 @@ dsqr-dotdev: the dsqr.dev site, Labs, and Studio, developed directly on `master`
 
 - Keep the starter minimal. Implement only the current request; record future
   standards here without building that infrastructure ahead of time.
-- Current scope: the Dotdev intro and Labs pages, a hello-world Studio app, shared React/StyleX
+- Current scope: the Dotdev server room and terminal, the Labs page, a hello-world Studio app, shared Effect UI
   and API packages, an Effect HttpApi per app, Nix app/Linux image builds,
   a local PostgreSQL/Drizzle subscription schema, and Dotdev's newsletter signup
   (stores the address only), and CI that checks, scans, and publishes images to
@@ -18,7 +18,7 @@ dsqr-dotdev: the dsqr.dev site, Labs, and Studio, developed directly on `master`
 - Work in this checkout; no worktrees unless requested. Leave unrelated changes
   alone. The deferred deployment setup is saved on `codex/deployment-baseline`.
 - Keep Dotdev on port 3030, Labs on 3031, and Studio on 3032. Keep hot updates
-  working for app components, shared components, and StyleX tokens.
+  working for app components, shared components, and CSS tokens.
 
 ## Nix standards
 
@@ -51,9 +51,7 @@ dsqr-dotdev: the dsqr.dev site, Labs, and Studio, developed directly on `master`
   `npm audit` must report zero; CI scans dev dependencies too (`ci-deps-scan`).
 - `nix fmt` runs treefmt: nixfmt, deadnix, statix, and oxfmt (TypeScript, CSS, JSON,
   Markdown, YAML; style in `.oxfmtrc.json`). `checks.treefmt` fails on drift. oxlint
-  (`.oxlintrc.json`, with react, jsx-a11y, import and TypeScript rules) runs as
-  `checks.lint`. React Compiler rules are off: the project does not use the compiler,
-  and R3F mutates three.js objects in `useFrame` by design.
+  (`.oxlintrc.json`, with import, unicorn and TypeScript rules) runs as `checks.lint`.
 - `nix run .#dev*` installs npm dependencies whenever `package-lock.json` changed, so a
   fresh clone needs no other setup. Node is 26 (Active LTS) everywhere.
 - Install from the fixed-output npm cache offline during builds. Dependency
@@ -65,7 +63,7 @@ dsqr-dotdev: the dsqr.dev site, Labs, and Studio, developed directly on `master`
   the complete build closure and flake inputs; keep these rooted against GC.
 - Force repeat builds with `--rebuild` and compare outputs. A warm cache hit alone
   does not demonstrate reproducibility. Exclude timestamps and local build paths
-  from outputs; Nitro's timestamped metadata is not needed by the runtime.
+  from outputs. The Vite builds are reproducible without patches; keep them so.
 - Keep checks independent of secrets, external services, and local node_modules.
   Report actual builds/tests separately from cross-platform evaluation.
 - Cache support should use ordinary Nix outputs and signed substitutes. Configure
@@ -82,7 +80,7 @@ apps/
 packages/
   api/                 Shared server procedures, API client factory, and types
   database/            Drizzle schema, server connection factory, local CLI config
-  react/               Shared components, StyleX theme, fonts, and reset
+  ui/                  Shared Effect UI view functions, CSS tokens, head, theme, server runtime
 nix/
   packages/            Application and image derivations
   checks/              Runtime/build checks
@@ -95,12 +93,12 @@ helm/
 ```
 
 - `apps/*` are deployable applications; `packages/*` are reusable source packages.
-  Use direct names (`api`, `react`, `database`), not a generic `core/` layer.
+  Use direct names (`api`, `ui`, `database`), not a generic `core/` layer.
 - Apps may import shared packages. Packages must not import apps or create cyclic
-  dependencies. React components remain independent of API/database runtime code.
+  dependencies. UI components remain independent of API/database runtime code.
 - Consumers use package exports, never reach into another package's `src/`.
   Browser-safe types and server runtime code have separate exports. Name server
-  implementation files `*.server.ts` so Start's import protection can reject leaks.
+  implementation files `*.server.ts`; only server entries import them.
 - Every workspace owns a complete `tsconfig.json` (no shared base): strict,
   `noUncheckedIndexedAccess`, `noImplicitOverride`, `verbatimModuleSyntax`,
   `isolatedModules`, Bundler resolution, `noEmit`, plus only the libs and ambient
@@ -112,7 +110,7 @@ helm/
   to the workspaces that need them.
 - `packages/database` owns its schema, connection factory, and migrations.
   API code may depend on it; it must not depend
-  on API or React. Add folders/modules only when real code needs them.
+  on API or UI. Add folders/modules only when real code needs them.
 
 ## Database standards
 
@@ -122,12 +120,12 @@ helm/
 - Development PostgreSQL listens only on a private Unix socket, with trust auth
   gated by owner-only directory permissions. No TCP listener or production secrets.
 - The pool sets a 10 s statement and idle-in-transaction timeout and recycles
-  connections after 30 min; `ping(db)` backs health checks. On SIGTERM/SIGINT Nitro
-  runs its `close` hooks; `@dsqr-dotdev/api/nitro-plugin` disposes every Effect
-  runtime there, which closes the pool. No custom signal handlers. Imports are extensionless.
+  connections after 30 min; `ping(db)` backs health checks. On SIGTERM/SIGINT the shared
+  runner (`packages/ui/src/server/serve.ts`) stops accepting requests, lets in-flight
+  ones finish, and disposes the app's Effect runtime, which closes the pool. Imports are extensionless.
 - `packages/database` owns schema and the server-only connection factory. It has
   its own TypeScript config; no emitted library build or eager connection on import.
-  API code owns subscription behavior and email delivery; React never imports DB code.
+  API code owns subscription behavior and email delivery; UI never imports DB code.
 - `app.subscriptions` is independent of accounts: UUIDv7 key (PostgreSQL 18
   `uuidv7()`), unique normalized email,
   pending/subscribed/unsubscribed status, and timezone-aware timestamps. Validate
@@ -172,8 +170,9 @@ helm/
 - `checks.database` type-checks the package, applies committed migrations in a
   disposable PostgreSQL instance, repeats migrate/push, checks schema drift, and
   checks that a sentinel `public`
-  table survives. API unit and in-memory HttpApi tests (`packages/api/test`,
-  `@effect/vitest`) run as `checks.api-tests`. Use the shared fixed-output npm cache offline; no
+  table survives. API unit and in-memory HttpApi tests (`packages/api/test`)
+  and Dotdev's component stories (`apps/dotdev/test`), all `@effect/vitest`, run as
+  `checks.unit-tests`. Use the shared fixed-output npm cache offline; no
   live database or email service in builds. It never touches developer data.
 - The same disposable database exercises the production migration core: check-only,
   owner-scoped execution, concurrent-run rejection, repeat application, history
@@ -284,87 +283,128 @@ helm/
   scheduling contracts, and negative-value cases. It has no cluster credentials;
   it does not replace server-side admission/CEL or live rollout checks.
 
-## React and styling standards
+## UI standards
 
-- React + TanStack Start/Router, TypeScript, Vite, and StyleX in each app.
-  Nitro produces standalone Node servers. Each app's root route is a few lines: the
-  shared `AppShell` (document, head tags, atom registry, scripts), `siteHead()` /
-  `pageHead()` from `@dsqr-dotdev/react/head` (title, description, Open Graph, icons,
-  canonical), and the shared `NotFoundPage` / `ErrorPage`.
-- Each app's `src/server.ts` re-exports `@dsqr-dotdev/react/server-entry`: it mints a CSP
-  nonce per request, passes it to the router (`ssr: { nonce: requestNonce() }`), and sends
-  `content-security-policy` with the static security headers (also applied to assets via
-  Nitro route rules). Inline scripts must carry that nonce; never add `'unsafe-inline'`
-  to `script-src`. Development skips the CSP because Vite injects inline scripts.
-- Use the stable Go-native TypeScript compiler (currently pinned to `7.0.2`).
-  TypeScript 7 runs through `tsc`; a separate native-preview package is unnecessary.
-  Update stable versions deliberately with the lockfile and Nix dependency hash.
-- Shared components, theme tokens, fonts, and the reset live in `packages/react`
-  (`@dsqr-dotdev/react`). Apps compose them; do not duplicate shared styling.
+- Every app is Effect UI (`@effect/ui`): components are Schemas plus pure `init`,
+  `update` and `view`; side effects are Commands, Subscriptions and mounts that the
+  runtime runs. Read `node_modules/@effect/ui/AGENTS.md` completely before writing
+  UI code, and follow its naming (messages are past-tense facts such as
+  `SubmittedPrompt`; Commands are imperative such as `SubscribeEmail`).
+- Effect UI is pre-release and installs from a pkg.pr.new snapshot pinned to one
+  commit (`https://pkg.pr.new/Effect-TS/ui/@effect/ui@<sha>` in every manifest that
+  uses it, with its integrity in `package-lock.json`). Bump the SHA deliberately in all
+  manifests at once, then `nix run .#update-npm-hash`.
+- Each app is `index.html` (static shell and `<!--app-html-->`), `src/App.ts` (root:
+  the route, site head, page choice), `src/routes.ts` (`Route.union`), its views,
+  `src/entry.client.ts` (hydrates with `HtmlHydrate` and `BrowserRouter`) and
+  `src/entry.server.ts`. The server entry merges the app's API Layer with
+  `layerHttp(App)`: one Effect `HttpRouter` serves pages and `/api/*` alike, in dev
+  (through `@effect/ui/html/HtmlServerVite`) and in production.
+- Production is `vite build`: `dist/client` (assets) and `dist/server/index.js` (a web
+  handler bundling every server dependency). `packages/ui/src/server/serve.ts` runs it
+  with Node built-ins only: it serves indexed static files (immutable caching for
+  `assets/`), passes everything else to the handler, adds the security headers, and
+  stamps every `<script>` in a page with a fresh CSP nonce. Nothing is prerendered, so
+  every page carries its request's nonce. Node 26 runs the runner directly by stripping
+  types; keep it free of non-erasable syntax and dependencies. Never add
+  `'unsafe-inline'` to `script-src`. Development skips the CSP.
+- The root returns `siteHead()` (lang, title, description, Open Graph, icons) and each
+  route's `pageHead()` (from `@dsqr-dotdev/ui/head`). The catch-all `/*` route is
+  answered with 404: Labs and Studio render the shared `NotFoundPage`, Dotdev says so
+  in its terminal.
+- `packages/ui` holds the shared view functions (`Page`, `Footer`, `Heading`, `Text`,
+  `Prose`, `Mark`, `TextLink`, `Stack`, `Separator`, `Button`, `IconControl`, `Input`,
+  `FieldGroup`, `Icon`), the `ThemeToggle` and `NotFoundPage` components, and the
+  stylesheet. View functions return builders so callers chain children; optional
+  children generics default to `[]` (an unpinned generic leaks an `any` requirement).
+- Styling is plain modern CSS: tokens as custom properties in
+  `packages/ui/src/styles/tokens.css`, cascade layers declared once in `index.css`
+  (`reset, tokens, base, components, app`), nesting, and component CSS beside its view
+  function. Apps import `@dsqr-dotdev/ui/styles.css` once and add their own CSS in
+  `@layer app`. The shared Vite plugin (`@dsqr-dotdev/ui/vite`) sets the build targets
+  to the root `browserslist`, so `light-dark()` ships as written; keep them in step.
 - The color palette is the owner's palette from master and is fixed: near-white
   and black in light, cool grey-black in dark, purple primary as the one accent.
   Map it into tokens exactly; never substitute or "improve" it without asking.
   Exception (approved November 2026): the light-mode teal, orange and emerald highlight
   hues are one step darker than master's so they meet AA; dark mode is unchanged.
-  Keep Geist typography. Evolve other StyleX tokens as decisions are made.
+  Keep Geist typography.
 - Light/dark: every color token is `light-dark(light, dark)`, resolved by
-  `color-scheme` on `<html>`. The inline theme script (`packages/react/src/theme.ts`)
-  sets `data-theme` before paint from the stored choice or the system, and follows
-  system changes live; the footer `ThemeToggle` stores an override and clears it
-  when the choice matches the system again. React never renders `data-theme`.
-  Style against the theme with inline `stylex.when.ancestor('[data-theme="dark"]')`
-  (never hoisted into a variable) and never with `prefers-color-scheme` media.
-- The root `browserslist` targets browsers with native `light-dark()`; without it
-  LightningCSS rewrites the tokens into a broken polyfill. Keep it when updating.
-- Every app renders the shared `Document` (tokens on `<html>`/`<body>`) in its root
-  route and wraps each page in the shared `Page`: `main` stacking `Section`s and
-  the footer at the bottom. `centered` places a single focal block (the Dotdev
-  intro) in the middle of the viewport. There is no header; Dotdev navigates through
-  the theater's control room. Never link to routes that do not exist. The `<footer>`
-  is always a sibling of `<main>`, never inside it (the smoke check enforces this).
-- The theater must degrade, never strand: without WebGL, or if the scene throws, it
-  renders the playbill (the intro plus plain links) instead. Single-letter shortcuts
-  (R, C) only act while the theater has focus (WCAG 2.1.4); Escape may stay global.
-  Entering the booth focuses its first channel; leaving returns focus to the
-  Control room button. Channels are real links. Theater DOM colors and glows live in
-  `theater/chrome.stylex.ts`; 3D material colors in `theater/lib/palette.ts`.
-- `/about` shows the intro; the home page keeps it visually hidden behind the show.
-  Every shared region aligns to `column.base` in
-  `packages/react/src/styles/column.ts`; never re-derive width/gutters locally.
-- Home-page voice, shared by Dotdev and Labs: `Stack` (centered or start column
-  at the reading measure), `Prose` (the Geist Mono paragraph), `Mark` (dotted
-  underline phrase; hue tones, `emphasis`, `quiet`), and `TextLink` (inline
-  link, accent on hover). Compose these rather than restyling text per app.
-- Labs is the DSQR Labs LLC page: the "square, squared" mark (`LabsMark`: a
-  purple squircle with a faint, lighter squircle in its top-right corner like a
-  quiet exponent, since dsqr is "d squared") as the h1 with the name visually hidden, one `Prose` paragraph
-  with `emphasis` marks, and the email as a `TextLink`, centered, shared footer.
-  The same mark is every app's favicon: `@dsqr-dotdev/react/mark.svg`, linked
-  as `rel="icon"` in each root route.
-- Dotdev's home is master's intro, ported as-is: a small centered portrait over
-  one Geist Mono paragraph whose interests carry master's highlight `hues`
-  (dotted underlines at half strength). Keep its copy and styling unless asked.
-- The portrait is a transparent cutout (background removed with macOS Vision's
-  subject lift), exported as AVIF/WebP with alpha: no frame, border, or shadow,
-  with the shoulder fades baked into its alpha and fully transparent edges.
-  Replace it the same way.
-- Import images from `src/assets` so Vite fingerprints their URLs (no stale
-  caches, immutable caching); `public/` is only for files that need fixed URLs
-  (`robots.txt`, `sitemap.xml`, `manifest.webmanifest` and its icon).
-- Screen-reader-only text uses the shared `visuallyHidden` style. Separate
-  items in a row with the shared `Separator` (a quiet grey dot), not glyphs.
-- `globals.css` is a token-free reset inside `@layer reset`, with the layer order
-  declared first so StyleX's priority layers always win over it.
-- No Tailwind or old UI stack without an explicit decision. Add only consumed
-  components. Compile shared source through the app; type-check every workspace.
-- `routeTree.gen.ts` is generated and ignored. Build before standalone typechecking
-  in a fresh checkout. Keep environment secrets in ignored local files.
+  `color-scheme` on `<html>`. The shared Vite plugin inlines the theme script
+  (`packages/ui/src/theme-script.ts`), which sets `data-theme` before paint from the
+  stored choice or the system and follows system changes; `ThemeToggle` stores an
+  override and clears it when it matches the system. Style themes with
+  `[data-theme='dark']` selectors, never `prefers-color-scheme` media.
+- Dotdev is one server room (`apps/dotdev/src/serverroom`) on every route: a cel-shaded
+  three.js aisle of racks (toon bands, inked back-face outlines, fog, bloom, GPU-blinking
+  LEDs, cables, dust, ceiling tubes that strike on in turn) with one machine, the core,
+  in the middle. Its monitor runs a shell (`src/terminal/Terminal.ts`, commands in
+  `src/domain/shell.ts`, which is pure). The site's pages are folders: `cd blog` pushes
+  `/blog`, and every route renders the same `ServerRoom`, so the room and the transcript
+  live on across navigation; the terminal hears route changes through
+  `Router.subscription` and echoes a `cd` for links, Back and Forward. Each URL opens
+  with its own transcript (`opening`), so every page reads without JavaScript.
+- The terminal is plain HTML projected onto the monitor's glass, never drawn into the
+  3D scene: real links for folders, buttons for files and commands, a `role="log"`
+  transcript, and a labelled `<input>`. The Terminal fills whatever box holds it and
+  knows nothing about 3D, so it is reusable; the room owns that box (`.room-screen`).
+  The box's CSS layout is where it sits at the screen; every frame `room.ts` projects the
+  glass's corners and lays the box onto them with a `matrix3d` (`projection.ts`), so it
+  sways and walks with the room. At the
+  screen (`consolePose` frames the glass to the box) the projection is the identity and
+  the transform is dropped, so text is crisp. Measure the box with `offset*`, never
+  `getBoundingClientRect`, which includes the transform.
+- Two shots: the aisle (`room`, the home page's default after the first-load pull-back)
+  and the screen (`console`, where deep links open). A click anywhere in the aisle,
+  focusing anything in the terminal, or typing walks up to the screen and focuses the
+  prompt (not on touch, where it would raise the keyboard). The title bar's `esc · back
+  to the room` button, Escape on an empty prompt, or a mouse click beside the screen
+  walks back; on touch only the button does. Every folder lists `../` and its files, so
+  a reader who only clicks is never stuck, and older output leaves the tab order.
+  In the aisle the terminal ignores pointer events so clicks reach the machine. Tab
+  completes, and on an empty prompt moves focus on, so the keyboard is never trapped;
+  Up and Down walk history; typing presses keys on the core's 3D keyboard. `subscribe`
+  prints an inline form in the transcript and sends with `SubscribeEmail`; only the
+  newest form is live, and each one is replaced in the transcript by how it ended
+  (subscribed, cancelled, closed), so the record outlives the form. Keystrokes press and
+  light keys on the core's keyboard.
+- Keep the room calm, with one joke: rack c-07 down the right-hand row smokes gently
+  (`smoke.ts`, with amber status lights; `status` in the shell owns up to it).
+- Keep the room calm: purple-weighted LEDs, a few cables in the room's own hues, gentle
+  bloom, no decorative light cones or patch-cable clutter. The terminal's small text
+  meets AA on the glass (placeholders use `--term-dim`), focus is a 2px ring or the
+  prompt's lavender bar, and the page's theme color is fixed to the night
+  (`shell({ themeColor })`).
+- The room must degrade, never strand: it is a `Mount` (`RunServerRoom`) that lazy-loads
+  three.js after the terminal is usable; without WebGL, or when the context is lost, the
+  terminal stands alone with a drawn bezel. Reduced motion holds the camera, dust, LEDs
+  and tubes still. Room DOM colors are `--room-*` in `server-room.css`; 3D colors live in
+  `serverroom/palette.ts` and reuse the intro's highlight hues. The room has no footer:
+  the social links are `links`, and the newsletter is `subscribe`.
+- Page voice for Labs and Studio: `Stack`, `Prose` (the Geist Mono
+  paragraph), `Mark` (dotted underline phrase; hue tones, `emphasis`, `quiet`), and
+  `TextLink`. Compose these rather than restyling text per app.
+- Labs is the DSQR Labs LLC page: the "square, squared" mark (`LabsMark`) as the h1
+  with the name visually hidden, one `Prose` paragraph with `emphasis` marks, and the
+  email as a `TextLink`. The same mark is every app's favicon (`mark.svg`).
+- Dotdev's intro is master's, ported as-is: a small centered portrait over one Geist
+  Mono paragraph whose interests carry master's highlight hues.
+- The portrait is a transparent cutout exported as AVIF/WebP with alpha: no frame,
+  border, or shadow. Replace it the same way.
+- Import images from `src/assets` (with `?url&no-inline` where a URL must stay a
+  file) so Vite fingerprints them; `public/` is only for fixed URLs (`robots.txt`,
+  `sitemap.xml`, `manifest.webmanifest` and its icon).
+- Screen-reader-only text uses the shared `.visually-hidden` class. Separate items
+  in a row with the shared `Separator`, not glyphs.
+- No Tailwind, React or other UI stack without an explicit decision. Add only
+  consumed components. Every workspace sets `strict` and `exactOptionalPropertyTypes`
+  (Effect UI needs both) and type-checks its whole source.
 
 ## Design principles
 
 Direction: calm, minimal, comforting interfaces (September 2026). The structure is
 minimal, but the feel is warm, not cold. Record new design decisions here as they
-are made; tokens in `packages/react/src/styles/theme.stylex.ts` are the source of truth.
+are made; tokens in `packages/ui/src/styles/tokens.css` are the source of truth.
 
 - Design is hierarchy: decide what is foreground, background, and hidden on each
   view, and let that shift with context. One job and one primary action per view.
@@ -406,9 +446,8 @@ are made; tokens in `packages/react/src/styles/theme.stylex.ts` are the source o
   draws one hairline border that turns the accent on focus-within) and `Button`
   (`solid` for a page's one primary action; `quiet` is text toned like the icon
   controls, muted then accent). Footer controls stay quiet: no filled buttons.
-- The footer is one centered axis, like the pages: social links · theme toggle,
-  then an optional `action` (Dotdev's `SitePage` passes the subscribe field on
-  every page), then the copyright as a small line in the intro's Geist Mono,
+- The footer (Labs and Studio) is one centered axis, like the pages: social links ·
+  theme toggle, then an optional `action`, then the copyright as a small line in the intro's Geist Mono,
   all on one even row gap. Same arrangement at every width. The page grid column
   is `minmax(0, 1fr)` so no control's intrinsic width can widen the page.
 - Icons: inline SVG through the shared `Icon` component, no icon library. They
@@ -419,9 +458,9 @@ are made; tokens in `packages/react/src/styles/theme.stylex.ts` are the source o
   44px on any coarse pointer). Rest muted; hover (only under `hover: hover`) and
   focus turn the accent; focus adds a 2px accent ring; press scales to 0.92.
   Transition only `color`/`transform` on the `motion.fast` token.
-- StyleX: tokens via `defineVars` (themeable) and `defineConsts` (fixed values,
-  breakpoints); alternate themes via `createTheme`; motion via `keyframes` and
-  `viewTransitionClass`. Components consume tokens and never hard-code colors.
+- CSS: tokens are custom properties in `@layer tokens`; components consume them and
+  never hard-code colors (the always-night room's `--room-*` values are the one
+  documented exception). Motion uses keyframes and the View Transitions API.
 - Before shipping UI, check mobile and desktop in light and dark, then remove one
   more accessory. Project-scoped design skills (`impeccable`, `animate`,
   `review-animations`, `apple-design`, `mobile-native`, `web-design-guidelines`)
@@ -429,9 +468,9 @@ are made; tokens in `packages/react/src/styles/theme.stylex.ts` are the source o
 
 ## Effect standards
 
-Effect (v4 stable, pinned exactly to `4.1.5`) is the primary way this project
-models logic, errors, dependencies, validation, and HTTP. References: OpenCode and
-Executor, and above all the guide shipped with the installed version.
+Effect (v4 stable, pinned exactly to `4.1.7`) is the primary way this project
+models logic, errors, dependencies, validation, and HTTP. References: OpenCode, Effect
+UI, and above all the guide shipped with the installed version.
 
 Before writing any Effect code, first read `node_modules/effect/AGENTS.md`
 **completely**, and follow the links in the file when required. If you need to learn
@@ -482,26 +521,26 @@ installed locally with `npx skills add Effect-TS/skills`.
 - `packages/api/src` follows Effect's HttpApi layout. Browser-safe: `domain/`
   (schemas, tagged errors), `api/` (`HttpApiGroup`s and the per-app `HttpApi`s:
   `AppApi` for Labs/Studio, `DotdevApi`), `index.ts`, and `client.ts`
-  (`AtomHttpApi` clients `AppClient` and `DotdevClient`). Server-only
-  (`*.server.ts`, kept for Start's import protection): `server/` services
+  (typed `HttpApiClient` services `AppClient` and `DotdevClient`, browser-side). Server-only
+  (`*.server.ts`): `server/` services
   (`Subscriptions`, `RateLimiter`, `HttpPolicy`, `HealthCheck`), `server/http/`
   handler layers (`HttpApiBuilder.group`), `probes.server.ts`,
-  `origin.server.ts`, `logging.server.ts`, and
-  `app.server.ts`, which composes each app's layer and exports lazily built web
-  handlers (`dotdevHandler`, `appHandler`) via `HttpRouter.toWebHandler`.
+  `origin.server.ts`, `limits.server.ts`, `logging.server.ts`, and
+  `app.server.ts`, which composes each app's `HttpRouter` Layer (`DotdevApp`,
+  `AppApp`); each app's server entry merges it with its pages.
 - API contracts never import server code. New features add a domain schema, an
   endpoint in a group, a service with a layer, and a handler layer; mount a group
   only in the apps that need it.
-- Each app mounts its handler in one TanStack Start server route, `/api/$` (GET,
-  POST); the API owns every path under `/api`, including the probes. The handler caps request bodies at 4 KB as
-  byte streams before Effect sees them (Effect's `MaxBodySize` covers multipart
-  only); the global origin guard rejects cross-origin writes before routing,
-  comparing the full origin (scheme from X-Forwarded-Proto only when TRUST_PROXY=1).
-- React calls the API through `AtomHttpApi` query and mutation atoms with
-  `@effect/atom-react` hooks; each app root renders a `RegistryProvider`. Keep
-  presentational components plain React; Effect belongs in data and logic.
-  Queries that need the browser's origin render after mount; add SSR hydration
-  (`effect/reactivity/Hydration`) with the first server-fetched data.
+- The API owns every path under `/api`, including the probes, on the same router as
+  the pages. `BodyLimit` sets `MaxBodySize` to 4 KB for every request, so bodies are
+  refused with 413 while streaming, before they are buffered; the global origin
+  guard rejects cross-origin writes before routing, comparing the full origin
+  (scheme from X-Forwarded-Proto only when TRUST_PROXY=1).
+- UI calls the API through Effect UI: writes are a `Command.Service` (Dotdev's
+  `SubscribeEmail`) and reads a `Query.Service` (Studio's `GetHealth`), each built on
+  the typed client. The client loads lazily on first use, and a query that needs the
+  browser's origin is provided with `{ server: false }`, so the server renders its
+  fallback and the browser fetches.
 - `packages/database` exposes the `Database` service: Drizzle over a `pg` pool
   acquired in the layer's scope (closed when the runtime disposes). It reads
   config with `Config`; if that fails, the layer still builds as an unavailable
@@ -544,7 +583,7 @@ nix run .#ci-image-scan -- result image.cdx.json # scan an image archive
 nix run .#ci-deps-scan                   # scan package-lock.json, dev deps included
 nix run .#update-npm-hash                # after any package-lock.json change
 nix fmt                                  # treefmt: nixfmt, deadnix, statix, oxfmt
-nix build .#checks.aarch64-darwin.lint .#checks.aarch64-darwin.api-tests
+nix build .#checks.aarch64-darwin.lint .#checks.aarch64-darwin.unit-tests
 nix flake check --no-update-lock-file --option sandbox true --option sandbox-fallback false
 nix flake check --all-systems --no-build --no-update-lock-file
 # After building/priming inputs, force an offline repeat and compare:
@@ -555,8 +594,8 @@ Stage new files explicitly before Git-backed flake commands; avoid `git add .`.
 The `smoke` check verifies toolchain execution. Each app check builds/type-checks
 that app and both shared packages, then checks HTML, the public API, origin guard,
 assets, shared styles/fonts, unknown routes/procedures (and the designed 404 page),
-the nonce CSP on every script, security headers, landmark order, fixed-URL files, and
-a clean SIGTERM shutdown. Each app build includes
+the nonce CSP on every script, hydration state, security headers, landmark order,
+fixed-URL files, Dotdev's 413 body limit, and a clean SIGTERM shutdown. Each app build includes
 only its own source plus shared source and all workspace manifests. Root
 `npm run build` builds all apps; `npm run typecheck` checks every workspace.
 
@@ -571,6 +610,5 @@ implementation when making changes, not popularity alone.
 - [Kubernetes Restricted policy](https://kubernetes.io/docs/concepts/security/pod-security-standards/)
 - [Cachix signed caches](https://docs.cachix.org/getting-started)
 - [Effect](https://github.com/Effect-TS/effect) (v4; `node_modules/effect/AGENTS.md`)
-- [Executor Effect + TanStack Start app](https://github.com/UsefulSoftwareCo/executor)
+- [Effect UI](https://github.com/Effect-TS/ui) (pre-release; `node_modules/@effect/ui/AGENTS.md`)
 - [OpenCode Effect usage](https://github.com/anomalyco/opencode)
-- [TanStack Start server routes](https://tanstack.com/start/latest/docs/framework/react/guide/server-routes)

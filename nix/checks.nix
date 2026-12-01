@@ -25,7 +25,7 @@
 
           helm = pkgs.callPackage ./checks/helm.nix { };
 
-          api-tests = pkgs.callPackage ./checks/api-tests.nix {
+          unit-tests = pkgs.callPackage ./checks/unit-tests.nix {
             inherit (config.packages.dotdev) npmDeps;
           };
 

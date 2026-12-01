@@ -1,0 +1,72 @@
+/*
+ * Design tokens. Colors are the master palette as light-dark() pairs; html[data-theme]
+ * pins the scheme when the reader picks one, otherwise it follows the system.
+ */
+@layer tokens {
+  :root {
+    --color-ground: light-dark(oklch(0.994 0 0), oklch(0.2223 0.006 271.1393));
+    --color-surface: light-dark(oklch(0.9702 0 0), oklch(0.2568 0.0076 274.6528));
+    --color-ink: light-dark(oklch(0 0 0), oklch(0.9551 0 0));
+    --color-muted: light-dark(oklch(0.4386 0 0), oklch(0.7058 0 0));
+    --color-line: light-dark(oklch(0.93 0.0094 286.2156), oklch(0.3289 0.0092 268.3843));
+    --color-accent: light-dark(oklch(0.5393 0.2713 286.7462), oklch(0.6132 0.2294 291.7437));
+
+    /* Light values sit one step darker than master's so highlighted words meet WCAG AA (≥5:1 on ground). */
+    --hue-teal: light-dark(oklch(0.511 0.096 186.391), oklch(0.777 0.152 181.912));
+    --hue-orange: light-dark(oklch(0.553 0.195 38.402), oklch(0.837 0.128 66.29));
+    --hue-emerald: light-dark(oklch(0.508 0.118 165.612), oklch(0.765 0.177 163.223));
+    --hue-indigo: light-dark(oklch(0.511 0.262 276.966), oklch(0.673 0.182 276.935));
+
+    --font-sans: 'Geist Variable', system-ui, sans-serif;
+    --font-mono: 'Geist Mono Variable', ui-monospace, monospace;
+    --weight-body: 400;
+    --weight-medium: 500;
+    --weight-strong: 540;
+    --size-caption: 0.75rem;
+    --size-small: 0.875rem;
+    --size-body: 1.0625rem;
+    --size-prose: clamp(0.875rem, 0.8rem + 0.35vw, 1rem);
+    --size-h1: clamp(1.75rem, 1.45rem + 1.25vw, 2.2rem);
+    --size-h2: clamp(1.35rem, 1.25rem + 0.5vw, 1.5rem);
+    --size-h3: 1.2rem;
+    --leading-body: 1.6;
+    --leading-prose: 2;
+    --leading-tight: 1.2;
+    --tracking-body: -0.006em;
+    --tracking-tight: -0.022em;
+
+    --space-xs: 0.5rem;
+    --space-sm: 0.75rem;
+    --space-md: 1rem;
+    --space-lg: 1.5rem;
+    --space-xl: 2rem;
+    --space-xxl: 3rem;
+    --space-section: clamp(2.5rem, 6vw, 4.5rem);
+    --space-gutter: clamp(1.25rem, 4vw, 2rem);
+
+    --layout-content: 48rem;
+    --layout-measure: 42rem;
+
+    --icon-sm: 1rem;
+    --icon-md: 1.125rem;
+    --icon-lg: 1.25rem;
+    --target: 2rem;
+
+    --radius-sm: 6px;
+    --radius-md: 10px;
+    --radius-lg: 16px;
+
+    --elevation-raised:
+      0 2px 3px light-dark(oklch(0 0 0 / 0.16), oklch(0 0 0 / 0.4)),
+      0 1px 2px -1px light-dark(oklch(0 0 0 / 0.16), oklch(0 0 0 / 0.4));
+
+    --motion-fast: 150ms;
+    --motion-base: 220ms;
+    --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+    --ease-color: ease;
+
+    @media (any-pointer: coarse) {
+      --target: 2.75rem;
+    }
+  }
+}

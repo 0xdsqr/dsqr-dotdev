@@ -1,1 +1,1 @@
-export { appHandler, AppApp, disposeHandlers, dotdevHandler, DotdevApp } from './app.server'
+export { AppApp, DotdevApp } from './app.server'

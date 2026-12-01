@@ -1,0 +1,30 @@
+{
+  "name": "@dsqr-dotdev/ui",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    "./components/*": "./src/components/*.ts",
+    "./head": "./src/head.ts",
+    "./theme": "./src/theme.ts",
+    "./security": "./src/security.ts",
+    "./styles.css": "./src/styles/index.css",
+    "./mark.svg": "./src/assets/mark.svg",
+    "./vite": "./src/vite.ts",
+    "./serve": "./src/server/serve.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@effect/ui": "https://pkg.pr.new/Effect-TS/ui/@effect/ui@9a74c82",
+    "@fontsource-variable/geist": "5.3.0",
+    "@fontsource-variable/geist-mono": "5.3.0",
+    "effect": "4.1.7"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.6",
+    "vite": "8.4.0"
+  }
+}

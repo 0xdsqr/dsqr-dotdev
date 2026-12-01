@@ -1,0 +1,141 @@
+@layer components {
+  .heading {
+    color: var(--color-ink);
+    font-weight: var(--weight-strong);
+    line-height: var(--leading-tight);
+    letter-spacing: var(--tracking-tight);
+    text-wrap: balance;
+  }
+
+  .heading-1 {
+    font-size: var(--size-h1);
+  }
+
+  .heading-2 {
+    font-size: var(--size-h2);
+  }
+
+  .heading-3 {
+    font-size: var(--size-h3);
+  }
+
+  .text {
+    max-width: var(--layout-measure);
+    color: var(--color-ink);
+    font-size: var(--size-body);
+    text-wrap: pretty;
+  }
+
+  .text-muted {
+    color: var(--color-muted);
+  }
+
+  .prose {
+    color: var(--color-muted);
+    font-family: var(--font-mono);
+    font-size: var(--size-prose);
+    line-height: var(--leading-prose);
+    text-wrap: pretty;
+  }
+
+  .mark {
+    --mark-color: var(--color-ink);
+    --mark-rule: color-mix(in oklch, var(--mark-color) 50%, transparent);
+
+    color: var(--mark-color);
+    text-decoration-line: underline;
+    text-decoration-style: dotted;
+    text-decoration-thickness: 2px;
+    text-decoration-color: var(--mark-rule);
+    text-underline-offset: 4px;
+  }
+
+  .mark-accent {
+    --mark-color: var(--color-accent);
+  }
+
+  .mark-teal {
+    --mark-color: var(--hue-teal);
+  }
+
+  .mark-orange {
+    --mark-color: var(--hue-orange);
+  }
+
+  .mark-emerald {
+    --mark-color: var(--hue-emerald);
+  }
+
+  .mark-indigo {
+    --mark-color: var(--hue-indigo);
+  }
+
+  .mark-emphasis {
+    --mark-rule: color-mix(in oklch, var(--color-accent) 50%, transparent);
+  }
+
+  .mark-quiet {
+    --mark-rule: var(--color-line);
+
+    font-weight: var(--weight-medium);
+  }
+
+  .text-link {
+    border-radius: 2px;
+    color: var(--color-ink);
+    white-space: nowrap;
+    text-decoration-line: underline;
+    text-decoration-style: dotted;
+    text-decoration-thickness: 2px;
+    text-underline-offset: 4px;
+    outline-color: var(--color-accent);
+    transition: color var(--motion-fast) var(--ease-color);
+
+    &:focus-visible {
+      color: var(--color-accent);
+    }
+
+    @media (hover: hover) {
+      &:hover {
+        color: var(--color-accent);
+      }
+    }
+  }
+
+  .stack {
+    display: grid;
+    max-width: var(--layout-measure);
+  }
+
+  .stack-start {
+    justify-items: start;
+    text-align: start;
+  }
+
+  .stack-center {
+    justify-items: center;
+    text-align: center;
+  }
+
+  .stack-sm {
+    gap: var(--space-sm);
+  }
+
+  .stack-md {
+    gap: var(--space-md);
+  }
+
+  .stack-lg {
+    gap: var(--space-lg);
+  }
+
+  .separator {
+    display: inline-block;
+    flex-shrink: 0;
+    width: 3px;
+    height: 3px;
+    border-radius: 50%;
+    background-color: color-mix(in oklch, var(--color-muted) 50%, transparent);
+    vertical-align: middle;
+  }
+}

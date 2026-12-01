@@ -1,0 +1,13 @@
+/* Entry stylesheet: every app imports this once. Component styles sit beside their view functions. */
+@layer reset, tokens, base, components, app;
+
+@import '@fontsource-variable/geist/wght.css' layer(base);
+@import '@fontsource-variable/geist/wght-italic.css' layer(base);
+@import '@fontsource-variable/geist-mono/wght.css' layer(base);
+@import './reset.css';
+@import './tokens.css';
+@import './base.css';
+@import '../components/text.css';
+@import '../components/controls.css';
+@import '../components/icon.css';
+@import '../components/page.css';

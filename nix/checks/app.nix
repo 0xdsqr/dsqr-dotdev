@@ -43,14 +43,27 @@ runCommand "${appName}-http-smoke"
     const html = await response.text();
     assert.match(html, /<h1[^>]*>${
       {
-        dotdev = "\\s*0xdsqr\\s*";
+        dotdev = "\\s*dsqr\\.dev\\s*";
         labs = "\\s*<svg[^>]*>.*<\\/svg>\\s*<span[^>]*>DSQR Labs LLC<\\/span>\\s*";
         studio = "Hello, studio\\.";
       }
       .${appName}
     }<\/h1>/, 'Home page must be server-rendered');
 
-    assert.match(html, /<footer[^>]*>/, 'Shared footer must be server-rendered');
+    ${
+      if appName == "dotdev" then
+        ''
+          // Dotdev is one room: the terminal on the core's monitor is the page, with no footer.
+          assert.match(html, /<section[^>]*data-terminal/, 'The terminal must be server-rendered');
+          assert.match(html, /role="log"/, 'The transcript must be a live log for assistive tech');
+          assert.match(html, /<input[^>]*id="terminal-input"/, 'The prompt must be a real input');
+          assert.doesNotMatch(html, /<footer/, 'The room has no footer');
+        ''
+      else
+        ''
+          assert.match(html, /<footer[^>]*>/, 'Shared footer must be server-rendered');
+        ''
+    }
 
     const api = await fetch(origin + '/api/health', { signal: AbortSignal.timeout(1000) });
     assert.equal(api.status, 200, 'Public API must work without authentication');
@@ -82,7 +95,7 @@ runCommand "${appName}-http-smoke"
       assert.equal(asset.status, 200, path);
       if (path.endsWith('.css')) css += await asset.text();
     }
-    assert.match(css, /min-height:\s*100svh/, 'StyleX CSS must be emitted and served');
+    assert.match(css, /min-height:\s*100svh/, 'Shared component CSS must be emitted and served');
     assert.match(css, /light-dark\(/, 'Shared light/dark theme tokens must be emitted');
     const fonts = [...css.matchAll(/url\(["']?([^\s"')]+\.woff2)["']?\)/g)].map(match => match[1]);
     assert.ok(fonts.length > 0, 'Shared Geist fonts must be bundled');
@@ -108,8 +121,15 @@ runCommand "${appName}-http-smoke"
       assert.equal(headers.get('x-frame-options'), 'DENY');
     }
 
-    // Landmarks: the footer is a sibling of main, never inside it.
-    assert.ok(html.indexOf('</main>') !== -1 && html.indexOf('</main>') < html.lastIndexOf('<footer'), 'Footer must follow main');
+    ${
+      if appName == "dotdev" then
+        ""
+      else
+        ''
+          // Landmarks: the footer is a sibling of main, never inside it.
+          assert.ok(html.indexOf('</main>') !== -1 && html.indexOf('</main>') < html.lastIndexOf('<footer'), 'Footer must follow main');
+        ''
+    }
 
     assert.equal((await fetch(origin + '/robots.txt')).status, 200);
     ${
@@ -121,18 +141,29 @@ runCommand "${appName}-http-smoke"
           assert.match(html, /<link rel="canonical" href="https:\/\/dsqr\.dev\/"/);
           assert.match(html, /<meta property="og:image" content="https:\/\/dsqr\.dev\/assets\/og-[^"]+\.png"/);
           assert.match(await (await fetch(origin + '/about')).text(), /infrastructure/, 'About shows the intro');
+          assert.match(await (await fetch(origin + '/blog')).text(), /0xdsqr@core:<\/span>~\/blog\$/, 'Each folder renders its own prompt');
+          assert.match(await (await fetch(origin + '/nope')).text(), /cd: no such file or directory: \/nope/, 'A lost path answers in the terminal');
+          const oversized = await fetch(origin + '/api/subscriptions', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json', origin },
+            body: JSON.stringify({ email: 'a'.repeat(8192) }),
+            signal: AbortSignal.timeout(1000),
+          });
+          assert.equal(oversized.status, 413, 'Oversized bodies must be refused');
         ''
       else
         ""
     }
-    console.log('SSR, API, origin guard, probes, assets, styles/fonts, CSP, headers, landmarks, and 404 page passed');
+    const state = html.match(/<script[^>]*id="state"[^>]*>([^<]*)<\/script>/)?.[1];
+    assert.ok(state && JSON.parse(state), 'Pages must ship hydration state');
+    console.log('SSR, hydration state, API, origin guard, body limit, probes, assets, styles/fonts, CSP, headers, landmarks, and 404 page passed');
     JS
 
-    # Graceful shutdown runs Nitro's close hook (disposing Effect runtimes) and exits.
+    # Graceful shutdown stops accepting requests, disposes the Effect runtime, and exits.
     kill -TERM "$server_pid"
     for _ in $(seq 50); do kill -0 "$server_pid" 2>/dev/null || break; sleep 0.1; done
     if kill -0 "$server_pid" 2>/dev/null; then cat server.log; echo "Server did not stop on SIGTERM" >&2; exit 1; fi
-    if grep -q 'Error while calling `close` hooks' server.log; then cat server.log; exit 1; fi
+    if grep -q 'Dispose failed' server.log; then cat server.log; exit 1; fi
 
     touch "$out"
   ''

@@ -19,7 +19,7 @@
       ../../apps/labs/package.json
       ../../apps/studio/package.json
       ../../packages/api/package.json
-      ../../packages/react/package.json
+      ../../packages/ui/package.json
       ../../packages/database/package.json
       ../../packages/database/tsconfig.json
       ../../packages/database/drizzle.config.ts

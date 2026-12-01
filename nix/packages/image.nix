@@ -14,7 +14,8 @@ dockerTools.buildLayeredImage {
     WorkingDir = "${app}/share/${appName}";
     Entrypoint = [
       "${nodejs-slim_26}/bin/node"
-      "${app}/share/${appName}/server/index.mjs"
+      "${app}/share/${appName}/serve.ts"
+      "${app}/share/${appName}"
     ];
     Env = [
       "NODE_ENV=production"

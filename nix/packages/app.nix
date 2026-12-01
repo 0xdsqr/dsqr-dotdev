@@ -16,7 +16,7 @@ let
     ../../apps/labs/package.json
     ../../apps/studio/package.json
     ../../packages/api/package.json
-    ../../packages/react/package.json
+    ../../packages/ui/package.json
     ../../packages/database/package.json
   ];
   appRoot = root + "/apps/${appName}";
@@ -30,6 +30,7 @@ let
       "webp"
       "svg"
       "png"
+      "html"
     ];
 in
 (buildNpmPackage.override { nodejs = nodejs_26; }) {
@@ -43,15 +44,16 @@ in
       manifests
       (appRoot + "/tsconfig.json")
       (appRoot + "/vite.config.ts")
+      (appRoot + "/index.html")
       ../../packages/api/tsconfig.json
-      ../../packages/react/tsconfig.json
+      ../../packages/ui/tsconfig.json
       ../../packages/database/tsconfig.json
       ../../packages/database/drizzle.config.ts
       (lib.fileset.fileFilter sourceFiles (appRoot + "/src"))
       # Fixed-URL files (robots.txt, sitemap, manifest); optional per app.
       (lib.fileset.maybeMissing (appRoot + "/public"))
       (lib.fileset.fileFilter sourceFiles ../../packages/api/src)
-      (lib.fileset.fileFilter sourceFiles ../../packages/react/src)
+      (lib.fileset.fileFilter sourceFiles ../../packages/ui/src)
       (lib.fileset.fileFilter sourceFiles ../../packages/database/src)
     ];
   };
@@ -61,7 +63,7 @@ in
       inherit root;
       fileset = manifests;
     };
-    hash = "sha256-nsq86gr9Ky+eIo5Fq2/+2/rJBmgfPRprH/ixBgb1tC0=";
+    hash = "sha256-gZhvyufTOj1dUJm15hkOkNtaums64gw2v8b4hldx+cg=";
   };
   npmRebuildFlags = [ "--ignore-scripts" ];
   env = {
@@ -70,31 +72,20 @@ in
   };
   nativeBuildInputs = [ makeWrapper ];
 
-  preBuild = ''
-    substituteInPlace node_modules/@tanstack/start-plugin-core/dist/esm/start-manifest-plugin/manifestBuilder.js \
-      --replace-fail 'return serialize(startManifest);' \
-        'return serialize(startManifest).split(process.cwd()).join(".");'
-    substituteInPlace node_modules/nitro/dist/_build/common.mjs \
-      --replace-fail 'mtime: stat.mtime.toJSON(),' \
-        'mtime: new Date(Number(process.env.SOURCE_DATE_EPOCH) * 1000).toJSON(),' \
-      --replace-fail 'JSON.stringify(assets, null, 2)' \
-        'JSON.stringify(Object.fromEntries(Object.keys(assets).sort().map(key => [key, assets[key]])), null, 2)'
-    # Route handler ids hash absolute paths; hash them relative to the build directory.
-    substituteInPlace node_modules/nitro/dist/_chunks/nitro.mjs \
-      --replace-fail 'hash(handler)' 'hash(handler.replace(process.env.NIX_BUILD_TOP, "."))'
-  '';
-
   postBuild = ''
-    npm run typecheck --workspace ${appName} --workspace @dsqr-dotdev/api --workspace @dsqr-dotdev/react
+    npm run typecheck --workspace ${appName} --workspace @dsqr-dotdev/api --workspace @dsqr-dotdev/ui
     node --input-type=module < ${../checks/proxy-policy.mjs}
   '';
 
   installPhase = ''
     runHook preInstall
+    # The client assets, the bundled server (no node_modules needed), and the dependency-free
+    # Node runner, which Node 26 runs directly by stripping its types.
     mkdir -p "$out/share/${appName}"
-    cp -r apps/${appName}/.output/server apps/${appName}/.output/public "$out/share/${appName}/"
+    cp -r apps/${appName}/dist/client apps/${appName}/dist/server "$out/share/${appName}/"
+    cp packages/ui/src/server/serve.ts packages/ui/src/server/security.ts "$out/share/${appName}/"
     makeWrapper ${nodejs-slim_26}/bin/node "$out/bin/${appName}" \
-      --add-flags "$out/share/${appName}/server/index.mjs" \
+      --add-flags "$out/share/${appName}/serve.ts $out/share/${appName}" \
       --set NODE_ENV production
     runHook postInstall
   '';

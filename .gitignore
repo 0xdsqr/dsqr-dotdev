@@ -9,10 +9,7 @@ node_modules/
 dist/
 .output/
 .cache/
-.tanstack/
 .turbo/
-.vinxi/
-routeTree.gen.ts
 /result
 /result-*
 

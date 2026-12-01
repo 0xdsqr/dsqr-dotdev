@@ -1,0 +1,121 @@
+/*
+ * The server room's DOM layer: the canvas behind, and the stage that centers the terminal.
+ * The room is always night, so these colors are fixed rather than light-dark() pairs; 3D
+ * colors live in palette.ts.
+ */
+@layer app {
+  :root {
+    --room-night: #07050d;
+    --room-fog: #120b22;
+    --room-ink: #e4dcff;
+    --room-dim: #9384cf;
+    --room-ps1: #a78bfa;
+    --room-bezel: #3b2f6b;
+    --room-edge: rgb(139 92 246 / 0.4);
+    --room-focus: #c4b5fd;
+    --room-led: #5eead4;
+    --room-select: rgb(139 92 246 / 0.28);
+  }
+
+  /* One screen, no page scroll: the terminal scrolls inside itself. */
+  html:has(.room) {
+    color-scheme: dark;
+    background-color: var(--room-night);
+    overscroll-behavior: none;
+  }
+
+  .room {
+    position: relative;
+    height: 100vh;
+    height: 100svh;
+    overflow: hidden;
+    color-scheme: dark;
+    background: radial-gradient(120% 80% at 50% 40%, #2a1450 0%, var(--room-fog) 55%, var(--room-night) 100%);
+    color: var(--room-ink);
+  }
+
+  .room-canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    opacity: 0;
+    touch-action: manipulation;
+    transition: opacity 1.4s var(--ease-out);
+  }
+
+  .room[data-scene='Running'] .room-canvas {
+    opacity: 1;
+  }
+
+  /* In the aisle, anywhere in the room is the way to the screen. */
+  .room[data-scene='Running'][data-shot='room'] .room-canvas {
+    cursor: pointer;
+  }
+
+  /* Centers the terminal a little above the middle, leaving the keyboard tray in view. */
+  .room-stage {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    padding: max(1rem, env(safe-area-inset-top)) max(0.75rem, env(safe-area-inset-right))
+      max(9svh, env(safe-area-inset-bottom)) max(0.75rem, env(safe-area-inset-left));
+    pointer-events: none;
+
+    & > * {
+      pointer-events: auto;
+    }
+
+    @media (max-aspect-ratio: 4 / 5) {
+      padding-bottom: 14svh;
+    }
+  }
+
+  /*
+   * The monitor's screen: the box the terminal fills. Its layout box is where it sits when
+   * the camera is at the screen; room.ts projects it onto the 3D glass with a matrix3d from
+   * its top-left corner. Until the room runs (and without WebGL) it draws its own bezel.
+   */
+  .room-screen {
+    position: relative;
+    width: min(94vw, 48rem, calc(66svh * 1.6));
+    aspect-ratio: 16 / 10;
+    transform-origin: 0 0;
+    box-shadow:
+      0 0 0 clamp(8px, 2.4vmin, 18px) var(--room-bezel),
+      0 0 0 calc(clamp(8px, 2.4vmin, 18px) + 2px) #05030a,
+      0 2rem 6rem rgb(0 0 0 / 0.55);
+    transition: box-shadow 1.2s var(--ease-out);
+
+    /* Phones in portrait get a taller screen; the 3D monitor pivots to match. */
+    @media (max-aspect-ratio: 4 / 5) {
+      width: min(94vw, 30rem);
+      aspect-ratio: 4 / 5;
+      max-height: 68svh;
+    }
+  }
+
+  /* With the room running, its own bezel frames the glass. */
+  .room[data-scene='Running'] .room-screen {
+    box-shadow:
+      0 0 0 0 var(--room-bezel),
+      0 0 0 0 #05030a,
+      0 0 0 rgb(0 0 0 / 0);
+    will-change: transform;
+  }
+
+  /* Across the aisle the screen is part of the scene: clicks fall through to the room. */
+  .room[data-scene='Running'][data-shot='room'] .room-screen {
+    pointer-events: none;
+
+    /* Scanlines shrunk onto the far monitor would only shimmer. */
+    & .terminal::after {
+      display: none;
+    }
+
+    & .term-scroll {
+      scrollbar-width: none;
+    }
+  }
+}

@@ -3,11 +3,11 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
+  "sideEffects": false,
   "exports": {
     ".": "./src/index.ts",
     "./client": "./src/client.ts",
-    "./server": "./src/server/index.server.ts",
-    "./nitro-plugin": "./src/server/nitro-plugin.server.ts"
+    "./server": "./src/server/index.server.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
@@ -15,15 +15,11 @@
   },
   "dependencies": {
     "@dsqr-dotdev/database": "0.0.0",
-    "effect": "4.1.5"
+    "effect": "4.1.7"
   },
   "devDependencies": {
-    "@effect/vitest": "4.1.5",
+    "@effect/vitest": "4.1.7",
     "@types/node": "26.6.6",
-    "nitro": "3.0.261103-rc",
-    "vitest": "5.1.1"
-  },
-  "peerDependencies": {
-    "react": "^19.3.1"
+    "vitest": "5.1.2"
   }
 }

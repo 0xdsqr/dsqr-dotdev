@@ -1,7 +1,10 @@
 # dsqr-dotdev
 
-The source for [dsqr.dev](https://dsqr.dev), plus the DSQR Labs and Studio sites. Each is a
-React app (TanStack Start, StyleX, Effect) served by a small Node server.
+The source for [dsqr.dev](https://dsqr.dev), plus the DSQR Labs and Studio sites. Each is an
+[Effect UI](https://github.com/Effect-TS/ui) app, rendered on the server and hydrated in the
+browser, with its pages and its Effect HttpApi served by one router on a small Node server.
+dsqr.dev is a three.js server room whose one machine runs a terminal: its folders are the
+site's pages, so type `cd blog`, `help` or `subscribe`, or just click.
 
 ## Run it
 
@@ -47,6 +50,7 @@ npm run dev
 
 ```sh
 nix run .                 # production dsqr.dev server on port 3000
+npm run build && npm start --workspace dotdev   # the same, without Nix (port 3030)
 nix build .#dotdev        # production build only (also .#labs, .#studio)
 nix flake check           # everything CI runs: builds, smoke tests, unit tests, lint,
                           # formatting, database migrations, Helm and workflow checks
@@ -57,7 +61,7 @@ Inside `nix develop` you also get the npm scripts:
 
 ```sh
 npm run typecheck         # every workspace
-npm test                  # API tests (@effect/vitest)
+npm test                  # API tests and component stories (@effect/vitest)
 oxlint apps packages      # lint
 ```
 
@@ -77,10 +81,10 @@ Nix inputs update weekly through an automated `flake.lock` pull request; run
 ## Layout
 
 ```text
-apps/dotdev     dsqr.dev: the 3D theater home, about page, newsletter signup
+apps/dotdev     dsqr.dev: the server room and its terminal (pages as folders, subscribe)
 apps/labs       DSQR Labs LLC page
 apps/studio     Studio placeholder
-packages/react  Shared components, StyleX theme, app shell, security headers
+packages/ui     Shared view functions, CSS tokens, head, theme, production server runtime
 packages/api    Effect HttpApi: contracts, handlers, rate limiting, probes
 packages/database  Drizzle schema, connection layer, migrations
 nix/            Builds, dev apps, checks, formatting, CI tooling

@@ -1,0 +1,159 @@
+@layer components {
+  .button {
+    flex-shrink: 0;
+    border: 0;
+    font-size: var(--size-small);
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+    transition-duration: var(--motion-fast);
+    transition-timing-function: var(--ease-color), var(--ease-out);
+
+    &:disabled {
+      cursor: default;
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--color-accent);
+    }
+
+    &:active:not(:disabled) {
+      transform: scale(0.97);
+    }
+  }
+
+  .button-solid {
+    height: var(--target);
+    padding-inline: var(--space-md);
+    border-radius: var(--radius-sm);
+    background-color: var(--color-ink);
+    color: var(--color-ground);
+    font-weight: var(--weight-medium);
+    outline-offset: 2px;
+    transition-property: background-color, transform;
+
+    &:focus-visible {
+      background-color: var(--color-accent);
+    }
+
+    &:disabled {
+      opacity: 0.6;
+    }
+
+    @media (hover: hover) {
+      &:hover:not(:disabled) {
+        background-color: var(--color-accent);
+      }
+    }
+  }
+
+  .button-quiet {
+    align-self: stretch;
+    margin-block: 2px;
+    padding-inline: var(--space-sm);
+    border-radius: 4px;
+    background-color: transparent;
+    color: var(--color-muted);
+    outline-offset: -2px;
+    transition-property: color, transform;
+
+    &:focus-visible {
+      color: var(--color-accent);
+    }
+
+    @media (hover: hover) {
+      &:hover:not(:disabled) {
+        color: var(--color-accent);
+      }
+    }
+  }
+
+  .icon-control {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: var(--target);
+    height: var(--target);
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius-sm);
+    background-color: transparent;
+    color: inherit;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+    transition:
+      color var(--motion-fast) var(--ease-color),
+      transform var(--motion-fast) var(--ease-out);
+
+    &:focus-visible {
+      color: var(--color-accent);
+      outline: 2px solid var(--color-accent);
+      outline-offset: -2px;
+    }
+
+    &:active {
+      transform: scale(0.92);
+    }
+
+    @media (hover: hover) {
+      &:hover {
+        color: var(--color-accent);
+      }
+    }
+  }
+
+  .input {
+    min-width: 0;
+    height: var(--target);
+    padding-inline: var(--space-sm);
+    background-color: transparent;
+    color: var(--color-ink);
+    font-size: var(--size-small);
+
+    &::placeholder {
+      color: var(--color-muted);
+      opacity: 0.8;
+    }
+
+    /* 16px or larger stops iOS from zooming into the field. */
+    @media (any-pointer: coarse) {
+      font-size: 1rem;
+    }
+  }
+
+  .input-outlined {
+    border: 1px solid var(--color-line);
+    border-radius: var(--radius-sm);
+    outline: none;
+    transition: border-color var(--motion-fast) var(--ease-color);
+
+    &:focus-visible {
+      border-color: var(--color-accent);
+      outline: 1px solid var(--color-accent);
+    }
+  }
+
+  .input-bare {
+    flex-grow: 1;
+    border: 0;
+    outline: none;
+  }
+
+  .field-group {
+    display: flex;
+    align-items: center;
+    height: var(--target);
+    padding-inline-end: 2px;
+    border: 1px solid var(--color-line);
+    border-radius: var(--radius-sm);
+    transition: border-color var(--motion-fast) var(--ease-color);
+
+    &:focus-within {
+      border-color: var(--color-accent);
+    }
+  }
+
+  .input-invalid,
+  .field-invalid {
+    border-color: color-mix(in oklch, var(--color-accent) 60%, var(--color-line));
+  }
+}
