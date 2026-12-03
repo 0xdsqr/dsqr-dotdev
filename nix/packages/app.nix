@@ -63,7 +63,7 @@ in
       inherit root;
       fileset = manifests;
     };
-    hash = "sha256-gZhvyufTOj1dUJm15hkOkNtaums64gw2v8b4hldx+cg=";
+    hash = "sha256-xb4vJMTwgLTv2Ljm2sgIFhdN6mNnBTgp5U/qI6EGqDc=";
   };
   npmRebuildFlags = [ "--ignore-scripts" ];
   env = {
