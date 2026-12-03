@@ -2,7 +2,8 @@ import { Mount } from '@effect/ui'
 import { Effect, Queue, Schema, Stream } from 'effect'
 import type { ServerRoom } from './room.ts'
 
-export const Shot = Schema.Literals(['room', 'console'])
+/** Where the camera stands: in the aisle, at the screen, or through the glass into a page. */
+export const Shot = Schema.Literals(['room', 'console', 'page'])
 export type Shot = typeof Shot.Type
 
 /** What the running room reports: it started, the reader clicked the core or the room, or WebGL is gone. */

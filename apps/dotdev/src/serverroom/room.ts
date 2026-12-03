@@ -18,8 +18,19 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js'
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { dust, shell } from './atmosphere.ts'
 import { cables } from './cables.ts'
-import { apply, blend, consolePose, easeInOut, type Frame, fovFor, type Pose, roomPose, type Shot } from './camera.ts'
-import { core } from './core.ts'
+import {
+  apply,
+  blend,
+  consolePose,
+  easeInOut,
+  type Frame,
+  fovFor,
+  type Pose,
+  pagePose,
+  roomPose,
+  type Shot,
+} from './camera.ts'
+import { core, SCREEN } from './core.ts'
 import { leds } from './leds.ts'
 import { palette } from './palette.ts'
 import { isIdentity, projectBox } from './projection.ts'
@@ -37,8 +48,9 @@ export interface ServerRoom {
   readonly dispose: () => void
 }
 
-/** How long a walk between the aisle and the screen takes, and the first pull back. */
+/** How long a walk between the aisle and the screen takes, a push through the glass, and the first pull back. */
 const MOVE_SECONDS = 1.4
+const PUSH_SECONDS = 0.8
 const REVEAL_SECONDS = 2.6
 const REVEAL_DELAY = 0.2
 const CLICK_SLOP = 6
@@ -89,7 +101,9 @@ export const createServerRoom = (
   let options = initial
   let aspect = 1
   let frame: Frame = { width: 0.6, centerX: 0.5, centerY: 0.5 }
-  const poseFor = (shot: Shot): Pose => (shot === 'room' ? roomPose(aspect) : consolePose(aspect, frame))
+  let glassHeight: number = SCREEN.height
+  const poseFor = (shot: Shot): Pose =>
+    shot === 'room' ? roomPose(aspect) : shot === 'page' ? pagePose(aspect, glassHeight) : consolePose(aspect, frame)
 
   /** Reads the terminal's untransformed box; offsets ignore transforms, unlike client rects. */
   const measure = () => {
@@ -106,10 +120,13 @@ export const createServerRoom = (
       centerY: (box.top + box.height / 2) / canvas.clientHeight,
     }
     machine.setAspect(box.height / box.width)
+    glassHeight = (SCREEN.width * box.height) / box.width
   }
 
-  // The first frame is the console pose, which matches the server-rendered terminal exactly;
-  // on the home page the camera then pulls back to reveal the room around it.
+  // The first frame matches what the server rendered: the terminal at the console pose, or an
+  // open page, which is the glass up close. On the home page the camera then pulls back to
+  // reveal the room around it.
+  const opensOn: Shot = initial.shot === 'page' ? 'page' : 'console'
   let from: Pose | undefined
   let movedAt = 0
   let moveSeconds = REVEAL_SECONDS
@@ -170,7 +187,7 @@ export const createServerRoom = (
     // In the aisle the whole room is the way in. At the screen a click beside it steps back,
     // but not a tap: on touch the way out is the terminal's own button, never a stray thumb.
     if (options.shot === 'room') events.picked()
-    else if (event.pointerType !== 'touch') events.left()
+    else if (options.shot === 'console' && event.pointerType !== 'touch') events.left()
   }
   const onLost = (event: Event) => {
     event.preventDefault()
@@ -245,7 +262,7 @@ export const createServerRoom = (
     fire.update(still ? 2 : time, still)
 
     const goal = poseFor(options.shot)
-    const start = from ?? consolePose(aspect, frame)
+    const start = from ?? poseFor(opensOn)
     const delay = from === undefined ? REVEAL_DELAY : 0
     const progress = still ? 1 : Math.min(Math.max((now - movedAt) / 1000 - delay, 0) / moveSeconds, 1)
     const settle = easeInOut(progress)
@@ -260,7 +277,9 @@ export const createServerRoom = (
     project()
     composer.render(delta)
     // Held still, the room draws only while the camera moves, or when something asks again.
-    if (!still || progress < 1) schedule()
+    // Behind an open page nothing shows, so it rests once the push is done.
+    const hidden = options.shot === 'page' && progress >= 1
+    if ((!still && !hidden) || progress < 1) schedule()
   }
 
   function schedule() {
@@ -277,7 +296,7 @@ export const createServerRoom = (
         // Start the walk from wherever the camera is now, so a quick reversal stays smooth.
         from = { position: camera.position.clone(), target: currentTarget() }
         movedAt = performance.now()
-        moveSeconds = MOVE_SECONDS
+        moveSeconds = next.shot === 'page' || options.shot === 'page' ? PUSH_SECONDS : MOVE_SECONDS
         if (next.shot === 'console') setHover(false)
       }
       options = next

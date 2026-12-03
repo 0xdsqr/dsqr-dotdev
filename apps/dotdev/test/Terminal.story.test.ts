@@ -25,18 +25,18 @@ const typeLine = (s: { send: (message: TerminalMessage) => unknown }, line: stri
 }
 
 describe('Terminal', () => {
-  it.effect('each URL opens on its own folder', () =>
+  it.effect('a page opens with the shell behind it, at the cd that opened it', () =>
     Effect.gen(function* () {
       const home = yield* Story.make(TerminalNoDeps, { initialRoute: route('/'), active: true, canLeave: true })
       assert.deepStrictEqual(lines(home.model).slice(0, 1), ['0xdsqr@core:~$ whoami'])
       const about = yield* Story.make(TerminalNoDeps, { initialRoute: route('/about'), active: true, canLeave: true })
-      assert.include(lines(about.model), '[Portrait]')
+      assert.strictEqual(lines(about.model).at(-1), '0xdsqr@core:~$ cd about')
       const lost = yield* Story.make(TerminalNoDeps, { initialRoute: route('/nope'), active: true, canLeave: true })
       assert.include(lines(lost.model), 'cd: no such file or directory: /nope')
     }),
   )
 
-  it.effect('cd pushes the route, and the arrival prints once', () =>
+  it.effect('cd pushes the route and echoes once; closing the page adds nothing', () =>
     Effect.gen(function* () {
       const s = yield* Story.make(TerminalNoDeps, { initialRoute: route('/'), active: true, canLeave: true })
       typeLine(s, 'cd blog')
@@ -44,12 +44,11 @@ describe('Terminal', () => {
       assert.strictEqual(s.model.awaiting, '/blog')
       s.resolve(Router.Push, 'navigated')
       s.send(TerminalMessage.ChangedRoute({ route: route('/blog') }))
-      assert.deepStrictEqual(lines(s.model).slice(-3), [
-        '0xdsqr@core:~$ cd blog',
-        'no posts yet. the first one is being written; subscribe to hear when it lands.',
-        '[Listing]',
-      ])
+      assert.deepStrictEqual(lines(s.model).slice(-2), ['[Listing]', '0xdsqr@core:~$ cd blog'])
       assert.strictEqual(s.model.awaiting, null)
+      const before = s.model.entries.length
+      s.send(TerminalMessage.ChangedRoute({ route: route('/') }))
+      assert.lengthOf(s.model.entries, before)
     }),
   )
 
@@ -57,7 +56,10 @@ describe('Terminal', () => {
     Effect.gen(function* () {
       const s = yield* Story.make(TerminalNoDeps, { initialRoute: route('/'), active: true, canLeave: true })
       s.send(TerminalMessage.ChangedRoute({ route: route('/misc') }))
-      assert.include(lines(s.model), '0xdsqr@core:~$ cd ~/misc')
+      assert.strictEqual(lines(s.model).at(-1), '0xdsqr@core:~$ cd misc')
+      s.send(TerminalMessage.ChangedRoute({ route: route('/nope') }))
+      s.send(TerminalMessage.ChangedRoute({ route: route('/') }))
+      assert.deepStrictEqual(lines(s.model).slice(-2), ['0xdsqr@core:~$ cd ~', '[Listing]'])
     }),
   )
 

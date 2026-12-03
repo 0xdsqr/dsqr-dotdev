@@ -4,10 +4,10 @@ import { Html, HtmlCommand } from '@effect/ui/html'
 import { Effect, Result, Schema, Stream } from 'effect'
 import { handle } from '#domain/intro'
 import {
-  arrival,
   complete,
   echo,
   evaluate,
+  home,
   links,
   lost,
   manual,
@@ -113,15 +113,8 @@ const placeOf = (route: AppRoute): Place | { readonly lost: string } =>
     NotFound: (notFound) => ({ lost: AppRoute.printPath(notFound) }),
   })
 
-const cwdOf = (route: AppRoute) => {
-  const place = placeOf(route)
-  return typeof place === 'object' ? '~' : places[place].cwd
-}
-
-const here = (route: AppRoute): Place => {
-  const place = placeOf(route)
-  return typeof place === 'object' ? 'home' : place
-}
+/** The shell never leaves home: a folder opens as a page in front of it. */
+const PS1 = ps1('~')
 
 const goTo = (place: Place) => {
   switch (place) {
@@ -163,16 +156,15 @@ interface Next {
 
 /** One line run as a command: echo it, then print, navigate, clear or open the form. */
 const runLine = (model: TerminalModel, line: string): Next => {
-  const at = here(model.route)
   const trimmed = line.trim()
   const history =
     trimmed === '' || model.history[model.history.length - 1] === trimmed
       ? model.history
       : [...model.history, trimmed].slice(-HISTORY)
-  const outcome = evaluate(trimmed, at, model.history)
+  const outcome = evaluate(trimmed, 'home', model.history)
   const echoed: TerminalModel = {
     ...model,
-    ...print(model, [echo(ps1(cwdOf(model.route)), line), ...outcome.print]),
+    ...print(model, [echo(PS1, line), ...outcome.print]),
     draft: '',
     history,
     recall: null,
@@ -185,9 +177,8 @@ const runLine = (model: TerminalModel, line: string): Next => {
       return { model: { ...echoed, entries: [] } }
     case 'Go': {
       const place = outcome.action.place
-      if (place === here(model.route) && typeof placeOf(model.route) !== 'object') {
-        return { model: { ...echoed, ...print(echoed, arrival(place)) } }
-      }
+      // Already home: `cd ~` just shows where that is.
+      if (place === 'home' && model.route._tag === 'Home') return { model: { ...echoed, ...print(echoed, home()) } }
       return { model: { ...echoed, awaiting: places[place].path }, go: place }
     }
     case 'Subscribe': {
@@ -610,7 +601,7 @@ const TerminalNoDeps = TerminalDef.make({
       if (key === 'Escape') return $.evolve({ draft: '', recall: null })
       if (key === 'ctrl+c') {
         return $.evolve({
-          ...print(model, [echo(ps1(cwdOf(model.route)), `${model.draft}^C`)]),
+          ...print(model, [echo(PS1, `${model.draft}^C`)]),
           draft: '',
           recall: null,
         })
@@ -621,11 +612,11 @@ const TerminalNoDeps = TerminalDef.make({
         return recalled === undefined ? model : $.evolve(recalled)
       }
       if (key === 'Tab') {
-        const completion = complete(model.draft, here(model.route))
+        const completion = complete(model.draft, 'home')
         if (completion.candidates.length === 0) return $.evolve({ draft: completion.line })
         return $.evolve({
           ...print(model, [
-            echo(ps1(cwdOf(model.route)), model.draft),
+            echo(PS1, model.draft),
             {
               _tag: 'Text',
               spans: completion.candidates.map((candidate) => ({ text: `${candidate}  `, tone: 'dim' as const })),
@@ -639,15 +630,18 @@ const TerminalNoDeps = TerminalDef.make({
     ChangedRoute: ($, { route }) => {
       const model = $.model
       const place = placeOf(route)
-      const path = AppRoute.printPath(route)
       // A link, Back or Forward got here: echo the cd the reader didn't type.
-      const typed = model.awaiting === path
-      const outputs = [
-        ...(typed
-          ? []
-          : [echo(ps1(cwdOf(model.route)), `cd ${typeof place === 'object' ? place.lost : places[place].cwd}`)]),
-        ...(typeof place === 'object' ? lost(place.lost) : arrival(place)),
-      ]
+      const typed = model.awaiting === AppRoute.printPath(route)
+      const said = (command: string) => (typed ? [] : [echo(PS1, command)])
+      const outputs =
+        typeof place === 'object'
+          ? [...said(`cd ${place.lost}`), ...lost(place.lost)]
+          : place !== 'home'
+            ? said(`cd ${place}`)
+            : // Closing a page comes back to the line that opened it; nothing more to say.
+              model.route._tag === 'NotFound'
+              ? [...said('cd ~'), ...home()]
+              : []
       return $.evolve({ route, awaiting: null, ...print(model, outputs) })
     },
     UpdatedSubscribeEmail: ($, { value }) => $.evolve({ form: { ...$.model.form, email: value, problem: null } }),
@@ -675,7 +669,6 @@ const TerminalNoDeps = TerminalDef.make({
     Router.subscription(AppRoute, model.route, (route) => TerminalMessage.ChangedRoute({ route })),
   ],
   view: (h, model) => {
-    const cwd = cwdOf(model.route)
     return h.section
       .class('terminal')
       .attr('data-terminal', '')
@@ -685,7 +678,7 @@ const TerminalNoDeps = TerminalDef.make({
         h.header
           .class('term-bar')
           .children(
-            h.span.class('term-title').children(`${USER}: ${cwd}`),
+            h.span.class('term-title').children(`${USER}: ~`),
             h.props.canLeave
               ? h.button
                   .class('term-leave')
@@ -724,7 +717,7 @@ const TerminalNoDeps = TerminalDef.make({
                   .class('term-ps1')
                   .attr('for', 'terminal-input')
                   .children(
-                    h.span.attr('aria-hidden', 'true').children(Ps1(h, ps1(cwd))),
+                    h.span.attr('aria-hidden', 'true').children(Ps1(h, PS1)),
                     h.span.class('visually-hidden').children('Command'),
                   ),
                 h.input

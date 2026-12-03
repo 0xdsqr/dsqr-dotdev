@@ -1,7 +1,7 @@
 import { MathUtils, type PerspectiveCamera, Vector3 } from 'three'
 import { SCREEN } from './core.ts'
 
-export type Shot = 'room' | 'console'
+export type Shot = 'room' | 'console' | 'page'
 
 export interface Pose {
   readonly position: Vector3
@@ -43,6 +43,19 @@ export const consolePose = (aspect: number, frame: Frame): Pose => {
   const shiftX = (frame.centerX - 0.5) * width
   const shiftY = (0.5 - frame.centerY) * height
   const target = new Vector3(SCREEN.x - shiftX, SCREEN.y - shiftY, SCREEN.z)
+  return { position: target.clone().setZ(SCREEN.z + distance), target }
+}
+
+/**
+ * Through the glass: so close to the monitor that its glass covers the whole window, a
+ * little past the edges either way. `glassHeight` is the glass's height after it pivoted to
+ * the terminal's shape. This is where a page opens, out of the glass's own color.
+ */
+export const pagePose = (aspect: number, glassHeight: number): Pose => {
+  const halfFov = MathUtils.degToRad(fovFor(aspect) / 2)
+  const height = 2 * Math.tan(halfFov)
+  const distance = Math.min(SCREEN.width / (height * aspect), glassHeight / height) * 0.9
+  const target = new Vector3(SCREEN.x, SCREEN.y, SCREEN.z)
   return { position: target.clone().setZ(SCREEN.z + distance), target }
 }
 

@@ -3,12 +3,17 @@ import { handle, intro } from './intro.ts'
 
 /*
  * The shell on the core's terminal: a tiny read-only filesystem whose folders are the
- * site's pages, and the commands that walk it. Everything here is pure; the Terminal
- * component turns an outcome into transcript entries, navigation and the subscribe request.
+ * site's pages, and the commands that walk it. The shell always sits in home; opening a
+ * folder opens its page, through the glass, and closing the page comes back here. Everything
+ * here is pure; the Terminal turns an outcome into transcript entries, navigation and the
+ * subscribe request.
  */
 
 export const Place = Schema.Literals(['home', 'blog', 'about', 'misc'])
 export type Place = typeof Place.Type
+
+/** A folder below home: each one is a page. */
+export type Folder = Exclude<Place, 'home'>
 
 export const places: Record<Place, { readonly path: string; readonly cwd: string; readonly title: string }> = {
   home: { path: '/', cwd: '~', title: 'Home' },
@@ -87,11 +92,9 @@ export const manual: ReadonlyArray<{ readonly name: string; readonly usage: stri
   { name: 'clear', usage: 'clear', about: 'wipe the screen' },
 ]
 
-const folders: ReadonlyArray<Place> = ['blog', 'about', 'misc']
+export const folders: ReadonlyArray<Folder> = ['blog', 'about', 'misc']
 
-/** Every folder below home lists its way back up first, so a click-only reader is never stuck. */
-const up: Item = { name: '../', kind: 'dir', run: '/' }
-
+/** What `ls` shows. A folder's own listing is a peek inside; opening it opens the page. */
 const files: Record<Place, ReadonlyArray<Item>> = {
   home: [
     ...folders.map((place): Item => ({ name: `${place}/`, kind: 'dir', run: places[place].path })),
@@ -99,13 +102,12 @@ const files: Record<Place, ReadonlyArray<Item>> = {
     { name: 'subscribe', kind: 'exec', run: 'subscribe' },
   ],
   about: [
-    up,
     { name: 'readme.md', kind: 'file', run: 'cat readme.md' },
     { name: 'portrait.png', kind: 'file', run: 'cat portrait.png' },
     { name: 'links.txt', kind: 'file', run: 'cat links.txt' },
   ],
-  blog: [up, { name: 'subscribe', kind: 'exec', run: 'subscribe' }],
-  misc: [up],
+  blog: [{ name: 'subscribe', kind: 'exec', run: 'subscribe' }],
+  misc: [],
 }
 
 const whoami = (): ReadonlyArray<Output> => [
@@ -136,16 +138,11 @@ const listing = (place: Place): ReadonlyArray<Output> => {
       : place === 'misc'
         ? [dim('odds and ends, soon: hardware, nix, and things that are nice to look at.')]
         : []
-  return [...note, { _tag: 'Listing', items: files[place] }]
+  return files[place].length === 0 ? note : [...note, { _tag: 'Listing', items: files[place] }]
 }
 
-/** What the screen shows on arriving in a folder, however the reader got there. Each ends with what to click next. */
-export const arrival = (place: Place): ReadonlyArray<Output> => {
-  if (place === 'about') {
-    return [{ _tag: 'Portrait' }, ...whoami(), { _tag: 'Links' }, ...listing('about')]
-  }
-  return listing(place)
-}
+/** Home's listing: what `ls` and `cd ~` print, and what follows a wrong turn. */
+export const home = (): ReadonlyArray<Output> => listing('home')
 
 /** A path that is no folder: say so, then show where the reader can go. */
 export const lost = (path: string): ReadonlyArray<Output> => [
@@ -153,11 +150,14 @@ export const lost = (path: string): ReadonlyArray<Output> => [
   ...listing('home'),
 ]
 
-/** The transcript a page starts with, so every URL renders something to read without JavaScript. */
+/**
+ * What the screen holds when a URL is first opened. A page's URL opens with the page in
+ * front and the shell behind it, already showing the `cd` that opened it.
+ */
 export const opening = (place: Place | { readonly lost: string }): ReadonlyArray<Output> => {
   if (typeof place === 'object') return [echo(ps1('~'), `cd ${place.lost}`), ...lost(place.lost)]
-  if (place === 'home') return [echo(ps1('~'), 'whoami'), ...whoami(), echo(ps1('~'), 'ls'), ...listing('home')]
-  return [echo(ps1('~'), `cd ${place}`), ...arrival(place)]
+  const start = [echo(ps1('~'), 'whoami'), ...whoami(), echo(ps1('~'), 'ls'), ...listing('home')]
+  return place === 'home' ? start : [...start, echo(ps1('~'), `cd ${place}`)]
 }
 
 export type Action =
@@ -253,6 +253,7 @@ export const evaluate = (line: string, at: Place, history: ReadonlyArray<string>
       if (place === undefined) {
         return say(error(`cd: no such file or directory: ${first}`), ...hint(first ?? '', folders))
       }
+      if (args.length > 1) return say(error(`${command}: too many arguments`))
       return { print: [], action: { _tag: 'Go', place } }
     }
     case 'cat':

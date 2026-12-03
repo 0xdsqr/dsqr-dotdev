@@ -4,12 +4,16 @@
  * monitor. Colors are the room's `--room-*` tokens (server-room.css), the one DOM source.
  */
 @layer app {
-  .terminal {
+  /* An open page speaks with the terminal's voice too, so it shares these. */
+  .terminal,
+  .page {
     --term-ink: var(--room-ink);
     --term-dim: var(--room-dim);
     --term-ps1: var(--room-ps1);
     --term-dir: var(--room-focus);
+  }
 
+  .terminal {
     container-type: inline-size;
     position: relative;
     display: flex;
@@ -17,7 +21,7 @@
     width: 100%;
     height: 100%;
     overflow: hidden;
-    background: radial-gradient(95% 95% at 50% 42%, #1b1036 0%, #0d0819 70%, #090512 100%);
+    background: var(--room-glass);
     color: var(--term-ink);
     font-family: var(--font-mono);
     font-weight: 450;

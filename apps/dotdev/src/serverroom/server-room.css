@@ -15,6 +15,8 @@
     --room-focus: #c4b5fd;
     --room-led: #5eead4;
     --room-select: rgb(139 92 246 / 0.28);
+    /* The monitor's glass: the terminal's background, and an open page's, which is the glass up close. */
+    --room-glass: radial-gradient(95% 95% at 50% 42%, #1b1036 0%, #0d0819 70%, #090512 100%);
   }
 
   /* One screen, no page scroll: the terminal scrolls inside itself. */
@@ -116,6 +118,57 @@
 
     & .term-scroll {
       scrollbar-width: none;
+    }
+  }
+
+  /*
+   * Opening a folder: the camera pushes into the glass (room.ts, PUSH_SECONDS), the terminal's
+   * words dim as they rush past, and the page rises out of the glass once it fills the window.
+   * The terminal's own background stays, so the window fills with the same glass the page is.
+   * Closing runs it backwards: the page sinks first, then the words come back as the camera pulls out.
+   */
+  .room-screen .terminal > * {
+    transition: opacity 0.5s var(--ease-out) 0.4s;
+  }
+
+  .room[data-shot='page'] .room-screen .terminal > * {
+    opacity: 0;
+    transition: opacity 0.35s var(--ease-out) 0.1s;
+  }
+
+  .room-page {
+    position: absolute;
+    inset: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    background: var(--room-glass) fixed;
+    opacity: 0;
+    visibility: hidden;
+    transition:
+      opacity 0.24s var(--ease-out),
+      visibility 0s linear 0.24s;
+  }
+
+  .room[data-shot='page'] .room-page {
+    opacity: 1;
+    visibility: visible;
+    transition:
+      opacity 0.4s var(--ease-out) 0.56s,
+      visibility 0s linear 0.56s;
+  }
+
+  /* Without the room there is no push to wait for: the page fades straight up. */
+  .room:not([data-scene='Running'])[data-shot='page'] .room-page {
+    transition-delay: 0s;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .room-screen .terminal > *,
+    .room[data-shot='page'] .room-screen .terminal > *,
+    .room[data-shot='page'] .room-page,
+    .room-page {
+      transition-duration: 0.15s;
+      transition-delay: 0s;
     }
   }
 }

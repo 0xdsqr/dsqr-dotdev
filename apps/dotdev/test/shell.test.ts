@@ -58,13 +58,13 @@ describe('shell', () => {
   it('every page opens with something to read, and a lost path says so', () => {
     assert.strictEqual(opening('home')[0]?._tag, 'Echo')
     assert.strictEqual(
-      opening('about').some((output) => output._tag === 'Portrait'),
+      opening('home').some((output) => output._tag === 'Listing'),
       true,
     )
     assert.deepStrictEqual(texts(opening({ lost: '/nope' })), ['cd: no such file or directory: /nope'])
     for (const place of ['blog', 'about', 'misc'] as const) {
       const last = opening(place).at(-1)
-      assert.isTrue(last?._tag === 'Listing' && last.items[0]?.name === '../', `${place} ends with a way back`)
+      assert.isTrue(last?._tag === 'Echo' && last.input === `cd ${place}`, `${place} ends at the cd that opened it`)
     }
   })
 })

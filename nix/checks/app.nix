@@ -141,7 +141,10 @@ runCommand "${appName}-http-smoke"
           assert.match(html, /<link rel="canonical" href="https:\/\/dsqr\.dev\/"/);
           assert.match(html, /<meta property="og:image" content="https:\/\/dsqr\.dev\/assets\/og-[^"]+\.png"/);
           assert.match(await (await fetch(origin + '/about')).text(), /infrastructure/, 'About shows the intro');
-          assert.match(await (await fetch(origin + '/blog')).text(), /0xdsqr@core:<\/span>~\/blog\$/, 'Each folder renders its own prompt');
+          const blog = await (await fetch(origin + '/blog')).text();
+          assert.match(blog, /data-shot="page"/, 'A folder URL opens through the glass');
+          assert.match(blog, /<article[^>]*data-page="blog"/, 'A folder URL server-renders its page');
+          assert.match(blog, /<h1[^>]*id="page-title"/, 'The open page brings its own heading');
           assert.match(await (await fetch(origin + '/nope')).text(), /cd: no such file or directory: \/nope/, 'A lost path answers in the terminal');
           const oversized = await fetch(origin + '/api/subscriptions', {
             method: 'POST',

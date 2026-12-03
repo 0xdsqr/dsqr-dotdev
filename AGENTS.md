@@ -339,11 +339,14 @@ helm/
   three.js aisle of racks (toon bands, inked back-face outlines, fog, bloom, GPU-blinking
   LEDs, cables, dust, ceiling tubes that strike on in turn) with one machine, the core,
   in the middle. Its monitor runs a shell (`src/terminal/Terminal.ts`, commands in
-  `src/domain/shell.ts`, which is pure). The site's pages are folders: `cd blog` pushes
-  `/blog`, and every route renders the same `ServerRoom`, so the room and the transcript
-  live on across navigation; the terminal hears route changes through
-  `Router.subscription` and echoes a `cd` for links, Back and Forward. Each URL opens
-  with its own transcript (`opening`), so every page reads without JavaScript.
+  `src/domain/shell.ts`, which is pure). The site's pages are folders: `cd blog`, a
+  click on `blog/` or a bare `blog` pushes `/blog`, and every route renders the same
+  `ServerRoom`, so the room and the transcript live on across navigation. The shell
+  never leaves `~`: a folder opens as a page (`src/pages/Page.ts`) in front of it, and
+  closing the page returns to the line that opened it. The terminal hears route changes
+  through `Router.subscription` and echoes a `cd` for links, Back and Forward. Every URL
+  server-renders what it shows (a page's URL renders the page), so it reads without
+  JavaScript.
 - The terminal is plain HTML projected onto the monitor's glass, never drawn into the
   3D scene: real links for folders, buttons for files and commands, a `role="log"`
   transcript, and a labelled `<input>`. The Terminal fills whatever box holds it and
@@ -354,13 +357,23 @@ helm/
   screen (`consolePose` frames the glass to the box) the projection is the identity and
   the transform is dropped, so text is crisp. Measure the box with `offset*`, never
   `getBoundingClientRect`, which includes the transform.
-- Two shots: the aisle (`room`, the home page's default after the first-load pull-back)
-  and the screen (`console`, where deep links open). A click anywhere in the aisle,
+- Three shots, one axis, and Escape always steps one back out: the aisle (`room`, the
+  home page's default after the first-load pull-back), the screen (`console`, where a
+  wrong path opens), and through the glass (`page`, where a folder's URL opens). Opening
+  a folder pushes the camera into the glass (`pagePose`, `PUSH_SECONDS`) until it fills
+  the window; the terminal's words fade but its glass background stays, so the window
+  fills with the same `--room-glass` the page is drawn on, and the page rises out of it
+  on a CSS delay timed to the push. Closing runs it backwards to the screen, never all
+  the way to the aisle. The page layer is always mounted so the first open has a closed
+  state to transition from; the side not in view is `inert`. Focus moves to the page's
+  heading on open and back to the prompt on close. Behind an open page the room stops
+  drawing. A click anywhere in the aisle,
   focusing anything in the terminal, or typing walks up to the screen and focuses the
   prompt (not on touch, where it would raise the keyboard). The title bar's `esc · back
   to the room` button, Escape on an empty prompt, or a mouse click beside the screen
-  walks back; on touch only the button does. Every folder lists `../` and its files, so
-  a reader who only clicks is never stuck, and older output leaves the tab order.
+  walks back; on touch only the button does. A page's bar has the same `esc` button back
+  to the terminal, so a reader who only clicks is never stuck, and older output leaves
+  the tab order.
   In the aisle the terminal ignores pointer events so clicks reach the machine. Tab
   completes, and on an empty prompt moves focus on, so the keyboard is never trapped;
   Up and Down walk history; typing presses keys on the core's 3D keyboard. `subscribe`
